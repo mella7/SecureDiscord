@@ -48,7 +48,7 @@ jobs:
           set -a; . ./.env; set +a
           SD_URL=http://localhost:8080 SD_PASSWORD="$DEMO_PASSWORD" python scripts/smoke_test.py
       - name: Scan the image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: securediscord:latest
           severity: CRITICAL
