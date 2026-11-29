@@ -1,0 +1,25 @@
+# secrets and generated seed files (scripts/bootstrap.py)
+.env
+deploy/ldap/generated/
+deploy/rabbitmq/generated/
+
+# never commit key material
+*.key
+*.pem
+!docs/**/*.pem
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# tooling
+.vagrant/
+.DS_Store
+.idea/
+.vscode/

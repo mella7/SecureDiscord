@@ -1,0 +1,27 @@
+# Machine 1 (sd-directory, 192.168.56.10): OpenLDAP only.
+name: securediscord-directory
+
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    ulimits:
+      nofile: { soft: 1024, hard: 1024 } # slapd sizes tables by this; "unlimited" makes it eat RAM
+    environment:
+      LDAP_ORGANISATION: SecureDiscord
+      LDAP_DOMAIN: securediscord.local
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?run scripts/bootstrap.py first}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD}
+      LDAP_TLS: "false"
+    volumes:
+      - ../ldap/10-acl.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/10-acl.ldif:ro
+      - ../ldap/generated/50-seed.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-seed.ldif:ro
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    ports:
+      - "389:389" # provision.sh drops anything that doesn't come from the app machine
+    restart: unless-stopped
+
+volumes:
+  ldap-data:
+  ldap-config:

@@ -1,0 +1,12 @@
+# Access control for the SecureDiscord directory (applied to cn=config on first start).
+#
+#   - passwords: usable for binding, writable by their owner, readable by nobody
+#   - userCertificate: only the CA service account may write it, any logged in identity may read it
+#   - everything else: read-only for authenticated identities, invisible to anonymous binds
+dn: olcDatabase={1}mdb,cn=config
+changetype: modify
+replace: olcAccess
+olcAccess: {0}to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth manage by * break
+olcAccess: {1}to attrs=userPassword by self =w by anonymous auth by * none
+olcAccess: {2}to dn.subtree="ou=people,dc=securediscord,dc=local" attrs=userCertificate by dn.exact="cn=ca,ou=services,dc=securediscord,dc=local" write by users read by * none
+olcAccess: {3}to * by users read by * none
