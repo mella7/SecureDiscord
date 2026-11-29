@@ -1,0 +1,14 @@
+{
+	admin off
+}
+
+# `tls internal` makes Caddy run its own small CA. Your browser will warn once;
+# that's expected for a lab. In production this would be a real certificate.
+{$SD_PUBLIC_HOST} {
+	tls internal
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:8080 {
+		# Server-Sent Events: don't buffer the stream
+		flush_interval -1
+	}
+}

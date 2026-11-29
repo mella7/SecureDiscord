@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · SecureDiscord</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script type="module" src="{{ url_for('static', filename='js/login.js') }}"></script>
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <img class="login-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="56" height="56">
+    <h1>SecureDiscord</h1>
+    <p class="muted">Sign in with your directory account.</p>
+    <form id="login-form" autocomplete="on">
+      <label>Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+    <ul class="login-facts">
+      <li>Accounts and rooms come from LDAP</li>
+      <li>Your keys are generated in this browser and never leave it</li>
+      <li>The server only relays ciphertext</li>
+    </ul>
+  </main>
+</body>
+</html>

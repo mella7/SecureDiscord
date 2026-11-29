@@ -1,0 +1,115 @@
+# Single host. Run `make init` (or python3 scripts/bootstrap.py) first to generate .env and the seed files.
+#
+# Each tier sits on its own network so the layout matches the multi-machine setup:
+#   edge      : browser -> web
+#   bus       : web, ca <-> rabbitmq
+#   directory : web, ca <-> ldap
+#   ops       : only there so the RabbitMQ management UI can be published on localhost
+# ldap and rabbitmq never share a network; bus and directory have no route to the outside.
+
+name: securediscord
+
+x-app-env: &app-env
+  SD_LDAP_URL: ldap://ldap:389
+  SD_LDAP_BASE_DN: dc=securediscord,dc=local
+
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    ulimits:
+      nofile: { soft: 1024, hard: 1024 } # slapd sizes tables by this; "unlimited" makes it eat RAM
+    environment:
+      LDAP_ORGANISATION: SecureDiscord
+      LDAP_DOMAIN: securediscord.local
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?run make init first}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD:?run make init first}
+      LDAP_TLS: "false"
+    volumes:
+      - ./deploy/ldap/10-acl.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/10-acl.ldif:ro
+      - ./deploy/ldap/generated/50-seed.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-seed.ldif:ro
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    networks: [directory]
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://localhost -D cn=admin,dc=securediscord,dc=local -w \"$$LDAP_ADMIN_PASSWORD\" -b ou=people,dc=securediscord,dc=local -s base dn >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    hostname: rabbitmq
+    volumes:
+      - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./deploy/rabbitmq/generated/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672" # management UI, log in as admin to watch the ciphertext go by
+    networks: [bus, ops]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  ca:
+    build: .
+    image: securediscord:latest
+    command: ["securediscord-ca"]
+    environment:
+      <<: *app-env
+      SD_RABBITMQ_URL: amqp://ca:${RABBITMQ_CA_PASSWORD}@rabbitmq:5672/securediscord
+      SD_LDAP_BIND_DN: cn=ca,ou=services,dc=securediscord,dc=local
+      SD_LDAP_BIND_PASSWORD: ${SD_LDAP_CA_PASSWORD}
+      SD_CA_KEY_PASSPHRASE: ${SD_CA_KEY_PASSPHRASE}
+      SD_CA_RA_USER: web
+    volumes:
+      - ca-data:/var/lib/securediscord/ca
+    networks: [bus, directory]
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      ldap: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build: .
+    image: securediscord:latest
+    environment:
+      <<: *app-env
+      SD_RABBITMQ_URL: amqp://web:${RABBITMQ_WEB_PASSWORD}@rabbitmq:5672/securediscord
+      SD_LDAP_BIND_DN: cn=web,ou=services,dc=securediscord,dc=local
+      SD_LDAP_BIND_PASSWORD: ${SD_LDAP_WEB_PASSWORD}
+      SD_SECRET_KEY: ${SD_SECRET_KEY}
+      SD_COOKIE_SECURE: "false" # plain http on localhost; the multi-host setup puts TLS in front
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [edge, bus, directory]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      ca: { condition: service_started }
+    restart: unless-stopped
+
+networks:
+  edge:
+  ops:
+  bus:
+    internal: true
+  directory:
+    internal: true
+
+volumes:
+  ldap-data:
+  ldap-config:
+  rabbitmq-data:
+  ca-data:

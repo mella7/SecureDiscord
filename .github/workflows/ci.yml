@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e ".[dev]" pip-audit
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Unit tests + browser crypto interop (Node)
+        run: pytest -v
+      - name: Audit Python dependencies
+        run: pip-audit --skip-editable
+
+  stack:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate secrets
+        run: python3 scripts/bootstrap.py --demo-password "ci-$(openssl rand -hex 8)"
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Smoke test
+        run: |
+          pip install -e .
+          set -a; . ./.env; set +a
+          SD_URL=http://localhost:8080 SD_PASSWORD="$DEMO_PASSWORD" python scripts/smoke_test.py
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: securediscord:latest
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,60 @@
+# Machine 3 (sd-app, 192.168.56.12): the CA worker, the web tier and a TLS front door.
+# WebCrypto only runs in a secure context, so anything that isn't localhost needs HTTPS.
+name: securediscord-app
+
+x-app-env: &app-env
+  SD_LDAP_URL: ldap://${SD_DIRECTORY_HOST:-192.168.56.10}:389
+  SD_LDAP_BASE_DN: dc=securediscord,dc=local
+
+services:
+  ca:
+    build: ../..
+    image: securediscord:latest
+    command: ["securediscord-ca"]
+    environment:
+      <<: *app-env
+      SD_RABBITMQ_URL: amqp://ca:${RABBITMQ_CA_PASSWORD}@${SD_BROKER_HOST:-192.168.56.11}:5672/securediscord
+      SD_LDAP_BIND_DN: cn=ca,ou=services,dc=securediscord,dc=local
+      SD_LDAP_BIND_PASSWORD: ${SD_LDAP_CA_PASSWORD}
+      SD_CA_KEY_PASSPHRASE: ${SD_CA_KEY_PASSPHRASE}
+      SD_CA_RA_USER: web
+    volumes:
+      - ca-data:/var/lib/securediscord/ca
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  web:
+    build: ../..
+    image: securediscord:latest
+    environment:
+      <<: *app-env
+      SD_RABBITMQ_URL: amqp://web:${RABBITMQ_WEB_PASSWORD}@${SD_BROKER_HOST:-192.168.56.11}:5672/securediscord
+      SD_LDAP_BIND_DN: cn=web,ou=services,dc=securediscord,dc=local
+      SD_LDAP_BIND_PASSWORD: ${SD_LDAP_WEB_PASSWORD}
+      SD_SECRET_KEY: ${SD_SECRET_KEY}
+      SD_COOKIE_SECURE: "true"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SD_PUBLIC_HOST: ${SD_PUBLIC_HOST:-192.168.56.12}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    ports:
+      - "443:443"
+    depends_on: [web]
+    restart: unless-stopped
+
+volumes:
+  ca-data:
+  caddy-data:
