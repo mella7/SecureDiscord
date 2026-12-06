@@ -1,11 +1,11 @@
 # One image, two roles: the web tier (default) and the CA worker (command: securediscord-ca).
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 WORKDIR /src
 COPY pyproject.toml README.md ./
 COPY securediscord ./securediscord
 RUN pip wheel --no-cache-dir --wheel-dir /wheels .
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin sd \
  && mkdir -p /var/lib/securediscord/ca \
